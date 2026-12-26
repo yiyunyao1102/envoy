@@ -1,0 +1,92 @@
+name: bench-buffer-50282
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Runner info
+        run: |
+          set -x
+          uname -a
+          nproc
+          free -h
+          df -h
+          lscpu | head -40
+          git rev-parse HEAD
+
+      - name: Cache bazel
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel-bench
+          key: bazel-bench-50282-${{ hashFiles('MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-bench-50282-
+
+      - name: Build and run buffer_speed_test in Envoy build container
+        run: |
+          set -o pipefail
+          mkdir -p "$HOME/.cache/bazel-bench" results
+          docker run --rm --user root \
+            -v "$PWD:/source" \
+            -v "$HOME/.cache/bazel-bench:/bazel-cache" \
+            -w /source \
+            docker.io/envoyproxy/envoy-build@sha256:fc8c92ac655f34f3f3ebf489eda3a66ccb3f67b66007d835782530c4fb3a0b83 \
+            bash -lc '
+              set -euxo pipefail
+              export HOME=/tmp/home ENVOY_SRCDIR=/source
+              mkdir -p "$HOME"
+              uname -a
+              cat /etc/os-release
+              nproc
+              free -h
+              df -h / /source /bazel-cache
+              which bazel bazelisk clang clang++ || true
+              bazel --version || bazelisk --version
+              clang --version || true
+              git rev-parse HEAD || true
+              bazel build -c opt //test/common/buffer:buffer_speed_test \
+                --disk_cache=/bazel-cache/disk \
+                --repository_cache=/bazel-cache/repos \
+                --jobs=4
+              BIN="$(bazel info -c opt bazel-bin)/test/common/buffer/buffer_speed_test"
+              ls -lh "$BIN"
+              for i in 1 2 3; do
+                for val in true false; do
+                  echo "=== guard=$val round=$i ==="
+                  "$BIN" \
+                    --runtime_feature "envoy.reloadable_features.buffer_coalesce_sparse_slices:$val" \
+                    --benchmark_filter="bufferMoveSparseReadSlice.*|bufferMove/.*" \
+                    --benchmark_min_time=0.3s \
+                    --benchmark_repetitions=3 \
+                    --benchmark_report_aggregates_only=true
+                done
+              done
+            ' 2>&1 | tee results/bench.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## buffer_speed_test (guard on/off)"
+            echo '```'
+            grep -E "^=== guard=|bufferMove" results/bench.log || tail -100 results/bench.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-buffer-50282-results
+          path: results/
