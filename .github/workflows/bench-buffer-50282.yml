@@ -2,6 +2,9 @@ name: bench-buffer-50282
 
 on:
   workflow_dispatch:
+  push:
+    branches: [bench-buffer-50282]
+    paths: [.github/workflows/bench-buffer-50282.yml]
 
 permissions:
   contents: read
