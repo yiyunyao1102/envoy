@@ -40,12 +40,12 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$HOME/.cache/bazel-bench" results
-          docker run --rm --user root \
+          docker run --rm --user root --entrypoint /bin/bash \
             -v "$PWD:/source" \
             -v "$HOME/.cache/bazel-bench:/bazel-cache" \
             -w /source \
             docker.io/envoyproxy/envoy-build@sha256:fc8c92ac655f34f3f3ebf489eda3a66ccb3f67b66007d835782530c4fb3a0b83 \
-            bash -lc '
+            -lc '
               set -euxo pipefail
               export HOME=/tmp/home ENVOY_SRCDIR=/source
               mkdir -p "$HOME"
