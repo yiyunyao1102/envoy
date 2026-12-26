@@ -49,6 +49,8 @@ jobs:
               set -euxo pipefail
               export HOME=/tmp/home ENVOY_SRCDIR=/source
               mkdir -p "$HOME"
+              git config --global --add safe.directory /source || true
+              ls /opt/llvm/bin 2>/dev/null | head || true
               uname -a
               cat /etc/os-release
               nproc
