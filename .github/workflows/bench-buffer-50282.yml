@@ -52,9 +52,9 @@ jobs:
               uname -a
               cat /etc/os-release
               nproc
-              free -h
-              df -h / /source /bazel-cache
-              which bazel bazelisk clang clang++ || true
+              free -h || head -3 /proc/meminfo
+              df -h / /source /bazel-cache || true
+              command -v bazel bazelisk clang clang++ || true
               bazel --version || bazelisk --version
               clang --version || true
               git rev-parse HEAD || true
